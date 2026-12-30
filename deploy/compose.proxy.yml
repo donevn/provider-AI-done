@@ -1,0 +1,10 @@
+# Qua proxy Cloudflare (đám mây màu cam), SSL/TLS đặt Full (strict), dùng chứng chỉ Cloudflare Origin CA.
+services:
+  caddy:
+    ports:
+      - "0.0.0.0:443:443"
+    secrets: [origin_cert, origin_key]
+
+secrets:
+  origin_cert: { file: "${CONFIG_DIR:?}/secrets/origin_cert" }
+  origin_key: { file: "${CONFIG_DIR:?}/secrets/origin_key" }

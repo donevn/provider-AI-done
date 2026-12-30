@@ -1,0 +1,35 @@
+ĐIỀU KHOẢN SỬ DỤNG AI PROVIDER CHO DONE
+
+Bản quyền (c) 2026 Done.vn. Giữ mọi quyền không nêu rõ ở đây.
+
+1. Quyền được cấp
+   Bạn được cài và chạy phần mềm này miễn phí trên máy chủ của bạn, để dùng cho cá nhân hoặc tổ chức của bạn, kể cả cho
+   công việc kinh doanh của chính bạn. Bạn được sao lưu phần mềm để tự dùng.
+
+2. Không được phép
+   - Bán, cho thuê, phát hành lại phần mềm hoặc cung cấp nó như một dịch vụ cho người khác.
+   - Dịch ngược, tháo rời phần mềm, trừ khi pháp luật bắt buộc cho phép.
+   - Gỡ hoặc sửa tuyên bố từ chối trách nhiệm, thông tin bản quyền và giấy phép kèm theo.
+
+3. Tài khoản AI của bạn
+   Phần mềm chạy Claude Code CLI và Codex CLI bằng tài khoản do bạn kết nối. Bạn tự chịu trách nhiệm tuân thủ điều khoản
+   của Anthropic và OpenAI, về chi phí phát sinh, dữ liệu gửi đi và việc tài khoản bị giới hạn hoặc khoá. Không dùng phần
+   mềm để chia sẻ hay bán lại hạn mức của một tài khoản cho người khác.
+
+4. Phần mềm của bên thứ ba
+   - Claude Code thuộc bản quyền của Anthropic, không nằm trong phần mềm này. Khi cài, máy chủ của bạn tải bản chính thức
+     từ nơi Anthropic phát hành. Việc dùng Claude Code theo điều khoản của Anthropic:
+     https://code.claude.com/docs/en/legal-and-compliance
+   - Codex CLI (OpenAI) theo giấy phép Apache 2.0. Giấy phép của Codex CLI, Node.js và các thư viện giao diện nằm trong
+     thư mục /licenses của image; giấy phép của thư viện Python nằm cạnh từng thư viện trong image.
+   - PostgreSQL, Caddy và cloudflared được tải từ nơi phát hành của họ và theo giấy phép của họ.
+
+5. Không bảo hành
+   Phần mềm được cung cấp nguyên trạng, không kèm bảo đảm nào. Trong phạm vi pháp luật cho phép, Done.vn không chịu trách
+   nhiệm về thiệt hại phát sinh từ việc dùng hoặc không dùng được phần mềm.
+
+6. Chấm dứt
+   Quyền sử dụng tự chấm dứt khi bạn vi phạm điều khoản này. Khi đó bạn phải ngừng dùng và xoá phần mềm.
+
+Phần mềm này không phải sản phẩm của Anthropic hay OpenAI và không được hai hãng này bảo trợ. Claude, Claude Code là
+nhãn hiệu của Anthropic. ChatGPT, Codex là nhãn hiệu của OpenAI.

@@ -1,0 +1,7 @@
+# Tên miền trỏ thẳng về IP máy chủ. Caddy tự xin và gia hạn chứng chỉ Let's Encrypt.
+# Chỉ mở IPv4: qua IPv6, Docker che mất IP thật của người truy cập.
+services:
+  caddy:
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"

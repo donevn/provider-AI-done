@@ -1,0 +1,18 @@
+{
+	admin off
+	servers {
+		# kết nối gửi dở không được giữ mãi
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+		protocols h1 h2
+		strict_sni_host on
+	}
+}
+import common.inc
+
+{$DOMAIN} {
+	import app {remote_host}
+}
