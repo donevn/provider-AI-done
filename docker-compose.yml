@@ -14,7 +14,7 @@ x-hardened: &hardened
 services:
   app:
     <<: *hardened
-    image: ghcr.io/donevn/provider-ai-done:${APP_VERSION:?}@sha256:037e507986bef2117951720109f4503cf95f4a7f9c7476ceb5badcc3cd238cd7
+    image: ghcr.io/donevn/provider-ai-done:${APP_VERSION:?}@sha256:97dcc662c5c1443af98f8217ff284a3e13e5564434a035a74e4746d9ef1dd152
     depends_on:
       db: { condition: service_healthy }
     environment:

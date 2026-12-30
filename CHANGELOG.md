@@ -2,6 +2,10 @@
 
 Trang **Cập nhật** trong web hiện nội dung này.
 
+## 1.4.1 - 2026-12-30
+
+- Trang **Tài khoản AI**: nút bật/tắt và nút **…** thẳng hàng ở mọi dòng, kể cả tài khoản chưa có số liệu hạn mức.
+
 ## 1.4.0 - 2026-12-30
 
 - Cài đặt và cập nhật nhanh hơn: máy chủ tải bản đóng gói sẵn, không phải tự dựng.
