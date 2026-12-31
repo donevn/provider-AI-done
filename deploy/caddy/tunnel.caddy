@@ -15,7 +15,13 @@ import common.inc
 http://{$DOMAIN} {
 	# chỉ nhận từ container cloudflared
 	@outside not remote_ip {$TUNNEL_IP}
-	abort @outside
+	# người truy cập mở bằng http:// thì Cloudflare vẫn chuyển vào đây. Không có header này thì coi như https
+	@plain header X-Forwarded-Proto http
+	# route giữ đúng thứ tự: bình thường Caddy chuyển hướng trước khi ngắt kết nối lạ
+	route {
+		abort @outside
+		redir @plain https://{$DOMAIN}{uri} 308
+	}
 	# thiếu header này thì không biết IP thật, mọi người sẽ bị tính chung một IP
 	@noip not header CF-Connecting-IP *
 	respond @noip "Cloudflare khong gui CF-Connecting-IP. Tat tuy chon xoa header IP trong Cloudflare." 400

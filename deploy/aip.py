@@ -458,8 +458,38 @@ def backup_failed(exc: BaseException) -> None:
     update_state(backup={"at": 0, **(update_state().get("backup") or {}), "error": reason[:300]})
 
 
-def restore(path: Path) -> None:
-    """Khôi phục khi app đang dừng. DB cũ chỉ bị thay khi bản mới nạp xong trọn vẹn. Chạy lại lần nữa vẫn đúng."""
+def restoring_copy() -> Path:
+    """Bản chép của file sao lưu nằm ở nơi khác. Tên không có đuôi .tar nên không bị tính là một bản sao lưu."""
+    return BACKUPS / ".restoring"
+
+
+@contextlib.contextmanager
+def within_reach(path: Path):
+    """Đưa file sao lưu vào nơi dịch vụ nền đọc được: nó không thấy /root, /home, /tmp, mà máy tắt ngang lúc khôi phục
+    thì chính nó phải làm nốt. Lệnh gõ tay kết thúc kiểu nào thì bản chép cũng không còn cần nữa."""
+    require_no_journal()  # việc dở có thể đang cần chính bản chép này
+    copy = restoring_copy()
+    try:
+        if not path.is_relative_to(BACKUPS.resolve()):
+            try:
+                copy.unlink(missing_ok=True)
+                if shutil.disk_usage(BACKUPS).free < path.stat().st_size + MIN_FREE_BYTES // 3:
+                    raise Fail(f"Ổ đĩa không đủ chỗ để chép thêm file sao lưu. Chuyển hẳn file đó vào {BACKUPS} rồi khôi phục lại.")
+                with open(path, "rb") as source, open(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+                    shutil.copyfileobj(source, out, 1024**2)
+                    out.flush()
+                    os.fsync(out.fileno())
+            except OSError as exc:
+                raise Fail(f"Không chép được file sao lưu vào {BACKUPS}: {exc}") from exc
+            path = copy
+        yield path
+    finally:
+        copy.unlink(missing_ok=True)
+
+
+def restore(path: Path, journal: dict) -> None:
+    """Khôi phục khi app đang dừng. DB cũ chỉ bị thay khi bản mới nạp xong trọn vẹn. Chạy lại lần nữa vẫn đúng.
+    Báo lỗi nghĩa là DB cũ còn nguyên, trừ khi không hỏi được PostgreSQL. Còn lại swap_codex()."""
     with tarfile.open(path) as tar, tempfile.TemporaryDirectory(dir=BACKUPS, prefix=".tmp-") as tmp:
         names = [name for name in ("db.dump", "data.tar.gz") if name in tar.getnames()]
         for name in names:
@@ -474,10 +504,38 @@ def restore(path: Path) -> None:
         compose("up", "-d", "--wait", "db", what="Bật PostgreSQL")
         reset_role()
         load_dump(Path(tmp) / "db.dump", "aiprovider_new")
-        swap_database("aiprovider_new")
-        if "data.tar.gz" in names:
-            run(data_shell(SWAP_DATA, "rw", *DATA_CAPS), "Nạp lại đăng nhập Codex", timeout=300)
-        drop_database("aiprovider_old")
+        journal.update(swapping=True, codex="data.tar.gz" in names)
+        save_journal(journal)
+        try:
+            swap_database("aiprovider_new")
+        except Fail:
+            if not swapped(journal):
+                raise
+
+
+def swapped(journal: dict) -> bool:
+    """DB đã là bản trong file sao lưu chưa. Hỏi thẳng PostgreSQL, vì có thể bị ngắt đúng lúc đã đổi mà chưa kịp ghi lại.
+    Đổi là một giao dịch: xong thì không còn database tên aiprovider_new, chưa xong thì nó còn đó."""
+    if journal["restored"] or not journal.get("swapping"):
+        return journal["restored"]
+    compose("up", "-d", "--wait", "db", what="Bật PostgreSQL")
+    # lệnh đổi của lần bị ngắt có thể vẫn chạy tiếp trong container: cắt nó trước, để câu trả lời không đổi nữa
+    psql("SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity "
+         "WHERE datname='postgres' AND usename='postgres' AND pid<>pg_backend_pid();\n")
+    return not psql("SELECT 1 FROM pg_database WHERE datname='aiprovider_new';\n").strip()
+
+
+def swap_codex(journal: dict) -> str:
+    """Đổi nốt thư mục đăng nhập Codex đã giải nén sẵn, không cần tới file sao lưu nữa. DB đã đổi rồi nên lỗi ở đây chỉ
+    báo lại chứ không dừng: app vẫn chạy được, chỉ có Codex phải đăng nhập lại."""
+    if not journal.get("codex"):
+        return ""
+    try:
+        run(data_shell(SWAP_DATA, "rw", *DATA_CAPS), "Nạp lại đăng nhập Codex", timeout=300)
+    except (Fail, OSError) as exc:
+        return (f"Dữ liệu đã khôi phục nhưng đăng nhập Codex thì chưa: {exc} Hãy khôi phục lại lần nữa, hoặc đăng nhập "
+                "lại Codex trên web.")
+    return ""
 
 
 def backup_meta(path: Path) -> dict:
@@ -785,16 +843,18 @@ def recover() -> None:
     if journal["kind"] == "restore":
         stop_app()
         try:
-            finish_restore(journal)
-        except Fail as exc:
-            # DB cũ chưa bị đụng tới: bỏ việc khôi phục, cho app chạy lại
-            say(f"[lỗi] Khôi phục không thành công, giữ dữ liệu cũ: {exc}")
+            problem = finish_restore(journal)
+        except Exception as exc:  # file sao lưu mất, hỏng hay ổ đĩa đầy đều không được để app dừng mãi
+            problem = give_up_restore(journal, exc)
+        if problem:
+            say(f"[lỗi] {problem}")
     elif journal["kind"] == "import":
         finish_import()
     elif journal["kind"] == "setup":
         compose("down", what="Gỡ container")  # có thể đang ở mạng của cấu hình kia
     start()
     journal_path().unlink()
+    restoring_copy().unlink(missing_ok=True)
 
 
 def close_stale_job() -> None:
@@ -1031,7 +1091,9 @@ def last_backup_at() -> float:
 def auto_backup() -> None:
     with lock():
         if not journal_path().exists():
-            drop_database("aiprovider_prev")  # sót lại khi lần cập nhật trước bị ngắt ở bước dọn dẹp
+            # sót lại khi lần cập nhật hay khôi phục trước bị ngắt ở bước dọn dẹp
+            drop_database("aiprovider_prev")
+            restoring_copy().unlink(missing_ok=True)
         try:
             say(f"Đã sao lưu: {backup('auto', check=True)}")
         except Exception as exc:
@@ -1380,7 +1442,9 @@ Gắn tên miền vào tunnel (https://dash.cloudflare.com, mục Networking > T
   2. Add route > Published application.
   3. Chọn Domain trong danh sách, phần còn lại gõ vào Subdomain, ghép lại đúng thành {domain}
   4. Service URL:  http://caddy:80
-  5. Lưu lại. Nếu báo tên này đã có bản ghi DNS thì xoá bản ghi cũ trong mục DNS trước."""
+  5. Lưu lại. Nếu báo tên này đã có bản ghi DNS thì xoá bản ghi cũ trong mục DNS trước.
+  6. Mở tên miền đó trong Cloudflare, vào SSL/TLS > Edge Certificates, bật Always Use HTTPS. Không bật thì ai gõ nhầm
+     http:// sẽ gửi mật khẩu hay API key không mã hoá."""
 
 
 def read_edge_secrets(args: argparse.Namespace, mode: str, domain: str, old: dict[str, str], interactive: bool) -> dict[str, str]:
@@ -1819,9 +1883,8 @@ def cmd_restore(path: Path | None, yes: bool, force: bool = False) -> None:
         return
     if not force:
         require_db()  # đang dừng thì không sao lưu được dữ liệu hiện tại
-    with lock(wait_s=MANUAL_WAIT_S):
-        require_no_journal()
-        journal = {"kind": "restore", "backup": "", "restored": False}
+    with lock(wait_s=MANUAL_WAIT_S), within_reach(path) as path:
+        journal, problem = {"kind": "restore", "backup": "", "restored": False}, ""
         save_journal(journal)
         stop_app()
         try:
@@ -1833,23 +1896,50 @@ def cmd_restore(path: Path | None, yes: bool, force: bool = False) -> None:
                     raise
             journal["backup"] = str(path)
             save_journal(journal)
-            finish_restore(journal)
-        except BaseException:
-            # đã báo lỗi cho người dùng thì daemon không được tự khôi phục lại sau đó
-            journal["backup"] = ""
-            save_journal(journal)
+            problem = finish_restore(journal)
+        except BaseException as exc:
+            outcome = give_up_restore(journal, exc)
+            if isinstance(exc, Exception):
+                raise Fail(outcome) from exc
+            say(f"[lỗi] {outcome}")
             raise
         finally:
             start()
             journal_path().unlink()
+    if problem:
+        raise Fail(problem)
     say("Đã khôi phục.")
 
 
-def finish_restore(journal: dict) -> None:
-    if journal["backup"] and not journal["restored"]:
-        restore(Path(journal["backup"]))
-        journal["restored"] = True
+def give_up_restore(journal: dict, exc: BaseException) -> str:
+    """finish_restore() lỗi hoặc bị ngắt: giữ nguyên dữ liệu cũ, hoặc làm cho xong nếu DB đã đổi rồi. Trả về câu nói rõ
+    app đang dùng dữ liệu nào. Không hỏi được PostgreSQL thì cũng báo lỗi, việc dở còn đó để lần sau xử lý tiếp."""
+    # app sắp chạy lại và nhận dữ liệu mới, nên từ đây không bao giờ được tự nạp lại file nữa
+    journal["backup"] = ""
+    with contextlib.suppress(OSError):
         save_journal(journal)
+    reason = str(exc)
+    if isinstance(exc, (OSError, tarfile.TarError, EOFError)):
+        reason = f"không đọc được file sao lưu, hoặc ổ đĩa đầy hay lỗi ({exc})."
+    elif not isinstance(exc, Fail):
+        reason = f"bị ngắt ({type(exc).__name__})."
+    if not swapped(journal):
+        return f"Khôi phục không thành công, giữ dữ liệu cũ: {reason}"
+    return finish_restore(journal) or f"Dữ liệu trong file sao lưu đã được đưa vào, nhưng có lỗi sau đó: {reason}"
+
+
+def finish_restore(journal: dict) -> str:
+    """Làm nốt việc khôi phục, trả về điều cần báo. Có lỗi thì gọi give_up_restore()."""
+    if not swapped(journal):
+        if not journal["backup"]:
+            return ""
+        restore(Path(journal["backup"]), journal)
+    journal["restored"] = True
+    with contextlib.suppress(OSError):  # hết ổ đĩa cũng không sao: swapped() vẫn hỏi lại được PostgreSQL
+        save_journal(journal)
+    problem = swap_codex(journal)
+    drop_database("aiprovider_old")
+    return problem
 
 
 def user_count() -> int:

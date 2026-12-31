@@ -156,6 +156,7 @@ Claude Code không nằm trong app. Máy chủ tự tải đúng bản chính th
 
 - Trang quản trị: bật xác thực 2 bước cho mọi người dùng. Có IP cố định thì chạy `aip setup` và điền IP được phép vào trang quản trị; API cho Done không bị ảnh hưởng.
 - API key: xin Done danh sách IP rồi điền vào mục "Chỉ nhận từ các IP này" của key.
+- Kiểu `tunnel`: vào Cloudflare, mục SSL/TLS > Edge Certificates, bật **Always Use HTTPS**. Base URL nhập trong Done luôn phải bắt đầu bằng `https://`, nếu không API key đi qua Internet không mã hoá.
 - App không có quyền gì với Docker hay máy chủ. Nó chỉ gửi được yêu cầu kiểm tra bản mới, cập nhật hoặc tải lại Claude Code; dịch vụ `ai-provider-updater` trên máy chủ tự kiểm tra rồi mới làm.
 - PostgreSQL nằm trong mạng nội bộ, không mở cổng, không ra được internet.
 - Docker mở cổng mà không qua `ufw`. Muốn chặn cổng 80, 443 theo IP thì dùng tường lửa của nhà cung cấp VPS.
